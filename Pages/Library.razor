@@ -117,11 +117,11 @@
             <span class="tb-label">Added</span>
         </button>
 
-        @if (ActiveTab == "watchlist")
+        @if (ActiveTab == "watchlist" || ActiveTab == "watched")
         {
             <button class="tb-btn tb-btn-sort @(CurrentSortColumn == "Random" ? "sorted" : "")"
                     @onclick='() => ToggleSort("Random")'
-                    title="Shuffle watchlist">
+                    title="@(ActiveTab == "watched" ? "Shuffle watched" : "Shuffle watchlist")">
                 <i class="bi bi-shuffle"></i>
                 <span class="tb-label">Random</span>
             </button>
@@ -654,7 +654,7 @@
                 else WatchlistSvc.SortDescending = desc;
             }
 
-            if (ActiveTab == "watchlist" && !string.IsNullOrWhiteSpace(savedSeed) && int.TryParse(savedSeed, out var seed))
+            if ((ActiveTab == "watchlist" || ActiveTab == "watched") && !string.IsNullOrWhiteSpace(savedSeed) && int.TryParse(savedSeed, out var seed))
             {
                 WatchlistSvc.CurrentFilters.RandomSeed = seed;
             }
@@ -670,7 +670,7 @@
         {
             _ = JS.InvokeVoidAsync("sessionStorage.setItem", $"{ActiveTab}_sortcol", CurrentSortColumn);
             _ = JS.InvokeVoidAsync("sessionStorage.setItem", $"{ActiveTab}_sortdesc", CurrentSortDescending.ToString().ToLower());
-            if (ActiveTab == "watchlist" && CurrentSortColumn == "Random")
+            if ((ActiveTab == "watchlist" || ActiveTab == "watched") && CurrentSortColumn == "Random")
             {
                 _ = JS.InvokeVoidAsync("sessionStorage.setItem", $"{ActiveTab}_sortseed", WatchlistSvc.CurrentFilters.RandomSeed.ToString());
             }

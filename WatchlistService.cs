@@ -296,14 +296,22 @@ public class WatchlistService
         if (_watchedDirty)
         {
             var watchedFiltered = Items.Where(i => i.Status == WatchlistStatus.Watched && PassesFilters(i, wd)).ToList();
-            _filteredWatchedCached = (wd.SortColumn switch
+            if (wd.SortColumn == "Random")
             {
-                "Rating" => wd.SortDescending ? watchedFiltered.OrderByDescending(m => m.Rating20 ?? 0) : watchedFiltered.OrderBy(m => m.Rating20 ?? 0),
-                "Year" => wd.SortDescending ? watchedFiltered.OrderByDescending(m => m.ParsedYear) : watchedFiltered.OrderBy(m => m.ParsedYear),
-                "Type" => wd.SortDescending ? watchedFiltered.OrderByDescending(m => m.TitleType) : watchedFiltered.OrderBy(m => m.TitleType),
-                "DateAdded" => wd.SortDescending ? watchedFiltered.OrderByDescending(m => m.DateAdded) : watchedFiltered.OrderBy(m => m.DateAdded),
-                _ => wd.SortDescending ? watchedFiltered.OrderByDescending(m => m.Title) : watchedFiltered.OrderBy(m => m.Title)
-            }).ToList();
+                var rng = new Random(wd.RandomSeed == 0 ? 1 : wd.RandomSeed);
+                _filteredWatchedCached = watchedFiltered.OrderBy(_ => rng.Next()).ToList();
+            }
+            else
+            {
+                _filteredWatchedCached = (wd.SortColumn switch
+                {
+                    "Rating" => wd.SortDescending ? watchedFiltered.OrderByDescending(m => m.Rating20 ?? 0) : watchedFiltered.OrderBy(m => m.Rating20 ?? 0),
+                    "Year" => wd.SortDescending ? watchedFiltered.OrderByDescending(m => m.ParsedYear) : watchedFiltered.OrderBy(m => m.ParsedYear),
+                    "Type" => wd.SortDescending ? watchedFiltered.OrderByDescending(m => m.TitleType) : watchedFiltered.OrderBy(m => m.TitleType),
+                    "DateAdded" => wd.SortDescending ? watchedFiltered.OrderByDescending(m => m.DateAdded) : watchedFiltered.OrderBy(m => m.DateAdded),
+                    _ => wd.SortDescending ? watchedFiltered.OrderByDescending(m => m.Title) : watchedFiltered.OrderBy(m => m.Title)
+                }).ToList();
+            }
             _watchedDirty = false;
             _logger.LogDebug("[Perf] Refresh: Watched ({Count} items, {ElapsedMs}ms)", watchedFiltered.Count, sw.ElapsedMilliseconds);
             sw.Restart();
@@ -1507,6 +1515,15 @@ public class WatchlistService
 
     public void ToggleWatchedSort(string column)
     {
+        if (string.Equals(column, "Random", StringComparison.OrdinalIgnoreCase))
+        {
+            WatchedSortColumn = "Random";
+            WatchedSortDescending = false;
+            _tabFilters["watched"].RandomSeed = Random.Shared.Next(1, int.MaxValue);
+            NotifyStateChanged();
+            return;
+        }
+
         if (WatchedSortColumn == column)
         {
             WatchedSortDescending = !WatchedSortDescending;
