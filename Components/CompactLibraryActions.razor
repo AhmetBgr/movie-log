@@ -3,12 +3,12 @@
 @inject IJSRuntime JS
 @implements IDisposable
 
-<div class="compact-actions-container shadow-sm border rounded-4 bg-white p-2">
-    <div class="d-flex align-items-center gap-2">
+<div class="compact-actions-container shadow-sm border rounded-4 bg-white p-2 @(Vertical ? "compact-actions-vertical" : "")">
+    <div class="d-flex align-items-center gap-2 ca-row">
         
         <!-- Rating Box -->
-        <div class="d-flex align-items-center gap-1 flex-shrink-0">
-            <div class="rounded-3 d-flex flex-column align-items-center justify-content-center shadow-sm transition-all rating-box-indicator" 
+        <div class="d-flex align-items-center gap-1 flex-shrink-0 ca-rating">
+            <div class="rounded-3 d-flex flex-column align-items-center justify-content-center shadow-sm transition-all rating-box-indicator @(Item?.Rating20 == null ? "ca-rating-empty" : "")" 
                  style="width: 44px; height: 44px; background-color: @(Item?.Rating20 == null ? "#fff" : GetRatingColor(Item.Rating20.Value)); 
                         color: @(Item?.Rating20 == null ? "#adb5bd" : "#fff"); 
                         border: @(Item?.Rating20 == null ? "2px dashed #dee2e6" : "none")">
@@ -54,7 +54,7 @@
         <!-- Like / Dislike -->
         @if (Item != null)
         {
-            <div class="d-flex flex-column gap-1 flex-shrink-0">
+            <div class="d-flex flex-column gap-1 flex-shrink-0 ca-like">
                 <button class="like-dislike-btn @(Item.IsLiked == true ? "ldb-liked" : "")"
                         title="@(Item.IsLiked == true ? "Liked (click to clear)" : "Like")"
                         @onclick="() => SetLike(true)">
@@ -250,6 +250,47 @@
         animation: fadeOutStatus 1.5s forwards;
     }
 
+    /* Vertical variant (Vertical="true"): same controls stacked in a narrow column */
+    .compact-actions-vertical { width: 92px; }
+
+    /* It sits on the dark gallery backdrop: no fill, just a thin frame, with light-on-dark controls */
+    .compact-actions-container.compact-actions-vertical {
+        background: transparent !important;
+        border: 1px solid rgba(255, 255, 255, 0.22) !important;
+        box-shadow: none !important;
+    }
+    .compact-actions-vertical .ca-rating-empty {
+        background-color: transparent !important;
+        border-color: rgba(255, 255, 255, 0.35) !important;
+        box-shadow: none !important;
+    }
+    .compact-actions-vertical .ca-rating-empty input { color: #fff !important; }
+    .compact-actions-vertical .ca-rating-empty input::placeholder { color: rgba(255, 255, 255, 0.5); }
+    .compact-actions-vertical .remove-rating-btn { color: #fff; }
+    .compact-actions-vertical .status-compact-pills { background: rgba(255, 255, 255, 0.08); }
+    .compact-actions-vertical .status-pill:not(.active) { color: rgba(255, 255, 255, 0.7); }
+    .compact-actions-vertical .status-pill:not(.active):hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
+    .compact-actions-vertical .like-dislike-btn {
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(255, 255, 255, 0.2);
+        color: rgba(255, 255, 255, 0.6);
+    }
+    .compact-actions-vertical .like-dislike-btn:hover {
+        background: rgba(255, 255, 255, 0.16);
+        border-color: rgba(255, 255, 255, 0.4);
+        color: #fff;
+    }
+    .compact-actions-vertical .add-col-btn { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.75); }
+    .compact-actions-vertical .add-col-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+    .compact-actions-vertical .ca-row,
+    .compact-actions-vertical .ca-rating,
+    .compact-actions-vertical .status-compact-pills { flex-direction: column; }
+    .compact-actions-vertical .ca-row > .flex-grow-1 { width: 100%; }
+    .compact-actions-vertical .status-pill { flex: none; width: 100%; height: 40px; padding: 0 2px; }
+    .compact-actions-vertical .pill-label { white-space: nowrap; }
+    .compact-actions-vertical .ca-like { flex-direction: row !important; }
+    .compact-actions-vertical .like-dislike-btn { width: 28px; height: 26px; font-size: 0.75rem; }
+
     @@keyframes fadeOutStatus {
         0% { opacity: 0; transform: translate(-50%, 10px); }
         20% { opacity: 1; transform: translate(-50%, 0); }
@@ -262,6 +303,8 @@
     [Parameter] public WatchlistItem? Item { get; set; }
     [Parameter] public string ImdbId { get; set; } = "";
     [Parameter] public TmdbMovie? Movie { get; set; }
+    /// <summary>Stack the controls in a narrow column instead of a row.</summary>
+    [Parameter] public bool Vertical { get; set; }
 
     private bool showSavedIndicator = false;
     private bool _isCollectionMenuOpen = false;
@@ -367,6 +410,7 @@
 
     private async Task HandleCollectionToggle(CustomCollection col)
     {
+        if (string.IsNullOrEmpty(ImdbId)) return;
         if (col.MovieIds.Contains(ImdbId))
         {
             await WatchlistSvc.RemoveMovieFromCollectionAsync(col.Id, ImdbId);

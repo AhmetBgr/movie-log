@@ -1,0 +1,114 @@
+@using MyPrivateWatchlist.Models
+@using Microsoft.AspNetCore.Components.Routing
+@implements IDisposable
+@inject MyPrivateWatchlist.Services.WatchlistService WatchlistSvc
+@inject NavigationManager NavManager
+
+@* Single app-wide lightbox for galleries opened from list cards (see WatchlistService.OpenGalleryAsync). *@
+<ImageLightbox IsOpen="@WatchlistSvc.IsGalleryOpen"
+               IsOpenChanged="@HandleOpenChanged"
+               Paths="@WatchlistSvc.GalleryPaths"
+               Index="@WatchlistSvc.GalleryIndex"
+               IndexChanged="@(i => WatchlistSvc.SetGalleryIndex(i))"
+               OverlayClass="@OverlayClass">
+    <Tools>
+        @if (WatchlistSvc.GalleryItem != null)
+        {
+            var imdbId = WatchlistSvc.GalleryImdbId;
+            var hasImdbId = !string.IsNullOrEmpty(imdbId);
+            var libItem = hasImdbId ? WatchlistSvc.Items.FirstOrDefault(i => i.ImdbId == imdbId) : null;
+            var panelOpen = WatchlistSvc.IsGalleryInfoPanelOpen;
+
+            <div class="gallery-rail">
+                <button type="button"
+                        class="imglb-btn @(panelOpen ? "active" : "")"
+                        title="@(panelOpen ? "Hide movie info panel" : "Show movie info panel")"
+                        aria-pressed="@(panelOpen ? "true" : "false")"
+                        @onclick="WatchlistSvc.ToggleGalleryInfoPanelAsync">
+                    <i class="bi bi-layout-sidebar-inset-reverse"></i>
+                </button>
+
+                @if (hasImdbId)
+                {
+                    <a class="imglb-btn" href="movie/@imdbId" target="_blank" rel="noopener"
+                       title="Open full details in a new tab">
+                        <i class="bi bi-box-arrow-up-right"></i>
+                    </a>
+                }
+                else if (WatchlistSvc.IsGalleryImdbIdLoading)
+                {
+                    <button type="button" class="imglb-btn" disabled title="Loading details link...">
+                        <span class="spinner-border spinner-border-sm" role="status"></span>
+                    </button>
+                }
+                else
+                {
+                    <button type="button" class="imglb-btn" disabled title="No details page for this title">
+                        <i class="bi bi-box-arrow-up-right"></i>
+                    </button>
+                }
+
+                @* The info panel has the same action box, so the vertical one steps aside while it is open. *@
+                @if (!panelOpen)
+                {
+                    <CompactLibraryActions Vertical="true"
+                                           Item="libItem"
+                                           ImdbId="@(imdbId ?? "")"
+                                           Movie="WatchlistSvc.GalleryMovie" />
+                }
+            </div>
+        }
+    </Tools>
+</ImageLightbox>
+
+<style>
+    .gallery-rail {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        max-height: 100%;
+        overflow-y: auto;
+        padding: 10px 2px;
+        scrollbar-width: none;
+    }
+    .gallery-rail::-webkit-scrollbar { display: none; }
+    .gallery-rail > .imglb-btn { flex-shrink: 0; text-decoration: none; }
+    .gallery-rail > .compact-actions-container { flex-shrink: 0; }
+</style>
+
+@code {
+    private string OverlayClass =>
+        (WatchlistSvc.IsSidePanelOpen ? "imglb-with-panel " : "") +
+        (WatchlistSvc.IsGalleryInfoPanelOpen ? "imglb-tools-slim" : "");
+
+    protected override void OnInitialized()
+    {
+        WatchlistSvc.OnGalleryChanged += HandleGalleryChanged;
+        WatchlistSvc.OnStateChanged += HandleStateChanged;
+        NavManager.LocationChanged += HandleLocationChanged;
+    }
+
+    private void HandleOpenChanged(bool isOpen)
+    {
+        if (!isOpen) WatchlistSvc.CloseGallery();
+    }
+
+    private void HandleGalleryChanged() => InvokeAsync(StateHasChanged);
+
+    // Library edits and side panel open/close change what the rail shows; only matters while the gallery is up.
+    private void HandleStateChanged()
+    {
+        if (WatchlistSvc.IsGalleryOpen) InvokeAsync(StateHasChanged);
+    }
+
+    // Following a link from the info panel leaves the page the gallery was opened on.
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e) => WatchlistSvc.CloseGallery();
+
+    public void Dispose()
+    {
+        WatchlistSvc.OnGalleryChanged -= HandleGalleryChanged;
+        WatchlistSvc.OnStateChanged -= HandleStateChanged;
+        NavManager.LocationChanged -= HandleLocationChanged;
+    }
+}

@@ -2,8 +2,8 @@
 
 @if (IsOpen)
 {
-    <div class="imglb-overlay" @onclick="Close">
-        <div class="imglb-stage @(IsZoomed ? "zoomed" : "")" @onclick:stopPropagation="true" @onkeydown="HandleKeyDown" tabindex="0" @ref="stageEl">
+    <div class="imglb-overlay @OverlayClass" @onclick="Close">
+        <div class="imglb-stage @(IsZoomed ? "zoomed" : "") @(Tools != null ? "has-tools" : "")" @onclick:stopPropagation="true" @onkeydown="HandleKeyDown" tabindex="0" @ref="stageEl">
             <div class="imglb-viewport" @onclick="Close">
                 <img class="imglb-img @(IsZoomed ? "zoomed" : "")"
                      src="@GetFullUrl(CurrentPath)"
@@ -34,6 +34,14 @@
                     }
                 </div>
             </div>
+
+            @if (Tools != null)
+            {
+                @* Keys typed here (rating input etc.) must not reach the stage's navigation/zoom shortcuts. *@
+                <div class="imglb-tools" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+                    @Tools
+                </div>
+            }
         </div>
     </div>
 }
@@ -50,6 +58,15 @@
     [Parameter] public EventCallback<int> IndexChanged { get; set; }
 
     [Parameter] public string BaseUrl { get; set; } = "https://image.tmdb.org/t/p/original";
+
+    /// <summary>Optional controls shown in a vertical rail on the right edge of the stage.</summary>
+    [Parameter] public RenderFragment? Tools { get; set; }
+
+    /// <summary>Extra CSS classes for the overlay: "imglb-with-panel" leaves room for the side panel, "imglb-tools-slim" narrows the Tools gutter.</summary>
+    [Parameter] public string? OverlayClass { get; set; }
+
+    private bool _hasFocusedStage;
+    private int _focusedIndex;
 
     private static readonly double[] ZoomSteps = new[] { 1.0, 1.5, 2.0, 3.0, 4.0 };
     private double Zoom { get; set; } = 1.0;
@@ -81,16 +98,25 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (IsOpen)
+        if (!IsOpen)
         {
-            try
-            {
-                await stageEl.FocusAsync();
-            }
-            catch
-            {
-                // no-op
-            }
+            _hasFocusedStage = false;
+            return;
+        }
+
+        // Focus the stage (keyboard shortcuts) on open and after navigating, but not on every
+        // re-render: that would pull focus out of the Tools controls while they are being used.
+        if (_hasFocusedStage && _focusedIndex == Index) return;
+        _hasFocusedStage = true;
+        _focusedIndex = Index;
+
+        try
+        {
+            await stageEl.FocusAsync();
+        }
+        catch
+        {
+            // no-op
         }
     }
 
@@ -177,12 +203,19 @@
         align-items: center;
         justify-content: center;
         padding: 0;
+        transition: right 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Side panel is open next to the lightbox: stop short of it (panel is full-width on phones, so the lightbox collapses behind it). */
+    .imglb-overlay.imglb-with-panel {
+        right: var(--panel-width, 450px);
+        overflow: hidden;
     }
 
     .imglb-stage {
         position: relative;
-        width: 100vw;
-        height: 100vh;
+        width: 100%;
+        height: 100%;
         outline: none;
         display: flex;
         flex-direction: column;
@@ -249,9 +282,31 @@
     }
 
     .imglb-stage.zoomed .imglb-img {
-        max-width: 100vw;
-        max-height: 100vh;
+        max-width: 100%;
+        max-height: 100%;
     }
+
+    .imglb-tools {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: 12px;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        pointer-events: none;
+    }
+
+    .imglb-tools > * { pointer-events: auto; }
+
+    /* Keep the image clear of the tools rail */
+    .imglb-stage.has-tools:not(.zoomed) .imglb-viewport { padding-right: 116px; }
+    /* OverlayClass "imglb-tools-slim": the rail only holds icon buttons */
+    .imglb-tools-slim .imglb-stage.has-tools:not(.zoomed) .imglb-viewport { padding-right: 66px; }
+
+    .imglb-stage.zoomed .imglb-tools { display: none; }
+
+    .imglb-btn.active { background: #6366f1; }
 
     .imglb-controls {
         display: inline-flex;

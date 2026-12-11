@@ -248,6 +248,92 @@
             }
         };
 
+        // Enlarged poster shown after hovering an element with [data-poster-preview="<url>"] for a moment.
+        // Self-contained: document-level delegation, so it also covers cards rendered later by Blazor.
+        (function () {
+            var DELAY_MS = 700;     // how long the pointer must rest on the poster
+            var PRELOAD_MS = 200;   // skip the download when the pointer is only passing over
+            var MAX_WIDTH = 320;
+            var timer = null, current = null, box = null, img = null;
+            var hoverQuery = window.matchMedia ? window.matchMedia("(hover: hover) and (pointer: fine)") : null;
+
+            function ensureBox() {
+                if (box) return;
+                box = document.createElement("div");
+                box.className = "poster-hover-preview";
+                img = document.createElement("img");
+                img.alt = "";
+                box.appendChild(img);
+                document.body.appendChild(box);
+            }
+
+            function hide() {
+                if (timer) { clearTimeout(timer); timer = null; }
+                current = null;
+                if (box) box.classList.remove("show");
+            }
+
+            function place(anchor) {
+                var r = anchor.getBoundingClientRect();
+                var gap = 12, gutter = 8;
+                var vw = window.innerWidth, vh = window.innerHeight;
+                var w = Math.min(MAX_WIDTH, vw - gutter * 2);
+                var h = w * 1.5;
+                if (h > vh - gutter * 2) { h = vh - gutter * 2; w = h / 1.5; }
+
+                var left = r.right + gap;
+                if (left + w > vw - gutter) left = r.left - gap - w;   // no room on the right, use the left side
+                if (left < gutter) left = gutter;
+                var top = r.top + r.height / 2 - h / 2;
+                top = Math.max(gutter, Math.min(top, vh - h - gutter));
+
+                box.style.width = w + "px";
+                box.style.height = h + "px";
+                box.style.left = left + "px";
+                box.style.top = top + "px";
+            }
+
+            function reveal(anchor, url) {
+                if (current !== anchor || !document.body.contains(anchor)) { hide(); return; }
+                ensureBox();
+                img.src = url;
+                place(anchor);
+                box.classList.add("show");
+            }
+
+            function begin(anchor) {
+                var url = anchor.getAttribute("data-poster-preview");
+                if (!url) return;
+                current = anchor;
+                var startedAt = Date.now();
+                timer = setTimeout(function () {
+                    timer = null;
+                    var loader = new Image();
+                    loader.onload = function () {
+                        if (current !== anchor) return;
+                        var wait = Math.max(0, DELAY_MS - (Date.now() - startedAt));
+                        timer = setTimeout(function () { timer = null; reveal(anchor, url); }, wait);
+                    };
+                    loader.src = url;
+                }, PRELOAD_MS);
+            }
+
+            document.addEventListener("mouseover", function (e) {
+                if (hoverQuery && !hoverQuery.matches) return;
+                var anchor = e.target && e.target.closest ? e.target.closest("[data-poster-preview]") : null;
+                if (anchor === current) return;
+                hide();
+                if (anchor) begin(anchor);
+            }, true);
+
+            document.documentElement.addEventListener("mouseleave", hide);
+            document.addEventListener("mousedown", hide, true);
+            document.addEventListener("keydown", hide, true);
+            document.addEventListener("scroll", hide, true);
+            window.addEventListener("blur", hide);
+            window.addEventListener("resize", hide);
+        })();
+
         window.holdSelect = {
             _timer: null,
             _dotnet: null,

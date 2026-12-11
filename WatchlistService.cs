@@ -16,6 +16,7 @@ public class WatchlistService
     private readonly ILogger<WatchlistService> _logger;
     private readonly Dictionary<string, TmdbMovie> _movieCache = new();
     private readonly Dictionary<string, TmdbMovie> _movieDetailsByIdCache = new();
+    private readonly Dictionary<string, List<string>> _backdropPathsCache = new();
     private readonly Dictionary<int, TmdbCollection> _collectionCache = new();
     private readonly Dictionary<int, TmdbPerson> _personCache = new();
     private readonly Dictionary<int, TmdbPersonCombinedCredits> _personCreditsCache = new();
@@ -877,21 +878,7 @@ public class WatchlistService
                             movie.Credits = creditsResponse;
                         }
                         
-                        var imagesUrl = $"https://api.themoviedb.org/3/movie/{tmdbId}/images?api_key={apiKey}";
-                        var images = await _http.GetFromJsonAsync<TmdbImages>(imagesUrl);
-                        if (images != null)
-                        {
-                            // Filter for textless images (Iso6391 is null) to avoid title treatments and logos
-                            var filtered = images.Backdrops
-                                .Where(b => string.IsNullOrEmpty(b.Iso6391))
-                                .OrderByDescending(b => b.VoteAverage)
-                                .ToList();
-
-                            if (!filtered.Any()) 
-                                filtered = images.Backdrops.OrderByDescending(b => b.VoteAverage).ToList();
-
-                            movie.BackdropPaths = filtered.Take(15).Select(b => b.FilePath).ToList();
-                        }
+                        movie.BackdropPaths = await FetchBackdropPathsAsync(tmdbId, "movie");
 
                         var videosUrl = $"https://api.themoviedb.org/3/movie/{tmdbId}/videos?api_key={apiKey}";
                         var videos = await _http.GetFromJsonAsync<TmdbVideosResponse>(videosUrl);
@@ -976,21 +963,7 @@ public class WatchlistService
                             movie.Credits = creditsResponse;
                         }
                         
-                        var imagesUrl = $"https://api.themoviedb.org/3/tv/{tv.Id}/images?api_key={apiKey}";
-                        var images = await _http.GetFromJsonAsync<TmdbImages>(imagesUrl);
-                        if (images != null)
-                        {
-                            // Filter for textless images (Iso6391 is null) to avoid title treatments and logos
-                            var filtered = images.Backdrops
-                                .Where(b => string.IsNullOrEmpty(b.Iso6391))
-                                .OrderByDescending(b => b.VoteAverage)
-                                .ToList();
-
-                            if (!filtered.Any()) 
-                                filtered = images.Backdrops.OrderByDescending(b => b.VoteAverage).ToList();
-
-                            movie.BackdropPaths = filtered.Take(15).Select(b => b.FilePath).ToList();
-                        }
+                        movie.BackdropPaths = await FetchBackdropPathsAsync(tv.Id, "tv");
 
                         var videosUrl = $"https://api.themoviedb.org/3/tv/{tv.Id}/videos?api_key={apiKey}";
                         var videos = await _http.GetFromJsonAsync<TmdbVideosResponse>(videosUrl);
@@ -1037,6 +1010,183 @@ public class WatchlistService
             _logger.LogWarning(ex, "TMDB fetch by ID failed for {TmdbId}", tmdbId);
         }
         return null;
+    }
+
+    private async Task<List<string>> FetchBackdropPathsAsync(int tmdbId, string mediaType)
+    {
+        var imagesUrl = $"https://api.themoviedb.org/3/{mediaType}/{tmdbId}/images?api_key={TmdbApiKey}";
+        var images = await _http.GetFromJsonAsync<TmdbImages>(imagesUrl);
+        if (images == null) return new();
+
+        // Filter for textless images (Iso6391 is null) to avoid title treatments and logos
+        var filtered = images.Backdrops
+            .Where(b => string.IsNullOrEmpty(b.Iso6391))
+            .OrderByDescending(b => b.VoteAverage)
+            .ToList();
+
+        if (!filtered.Any())
+            filtered = images.Backdrops.OrderByDescending(b => b.VoteAverage).ToList();
+
+        return filtered.Take(15).Select(b => b.FilePath).ToList();
+    }
+
+    private static bool IsPseudoTmdbId(string? id) =>
+        !string.IsNullOrEmpty(id) && (id.StartsWith("movie-") || id.StartsWith("tv-"));
+
+    /// <summary>
+    /// Cheapest TMDB record for a list item that still carries Id + MediaType: already-loaded details
+    /// when available, otherwise a single lookup (real IMDb id) or a local stub ("movie-123" pseudo id).
+    /// </summary>
+    private async Task<TmdbMovie?> ResolveTmdbMovieAsync(WatchlistItem item)
+    {
+        var id = item.ImdbId;
+        if (string.IsNullOrEmpty(id)) return null;
+
+        if (_movieCache.TryGetValue(id, out var cachedMovie)) return cachedMovie;
+
+        if (!IsPseudoTmdbId(id)) return await GetTmdbBasicDetailsAsync(id);
+
+        // Search/discovery items carry a "movie-123" / "tv-456" pseudo id.
+        var parts = id.Split('-');
+        if (parts.Length != 2 || !int.TryParse(parts[1], out var tmdbId)) return null;
+        if (_movieDetailsByIdCache.TryGetValue($"{parts[0]}:{tmdbId}", out var cachedById)) return cachedById;
+
+        return new TmdbMovie
+        {
+            Id = tmdbId,
+            MediaType = parts[0],
+            Title = item.Title ?? "",
+            OriginalTitle = item.OriginalTitle,
+            Overview = item.Overview ?? "",
+            PosterPath = item.PosterPath,
+            ReleaseDate = item.Year,
+            VoteAverage = item.VoteAverage ?? 0
+        };
+    }
+
+    /// <summary>Backdrop images for a title; fetches only the images endpoint when the full details aren't loaded.</summary>
+    private async Task<List<string>> GetBackdropPathsAsync(TmdbMovie movie)
+    {
+        if (movie.BackdropPaths.Count > 0) return movie.BackdropPaths;
+
+        var mediaType = NormalizeMediaType(movie.MediaType, movie);
+        var cacheKey = $"{mediaType}:{movie.Id}";
+        if (_movieDetailsByIdCache.TryGetValue(cacheKey, out var cachedById) && cachedById.BackdropPaths.Count > 0)
+            return cachedById.BackdropPaths;
+        if (_backdropPathsCache.TryGetValue(cacheKey, out var cachedPaths))
+            return cachedPaths;
+
+        try
+        {
+            var paths = await FetchBackdropPathsAsync(movie.Id, mediaType);
+            _backdropPathsCache[cacheKey] = paths;
+            return paths;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "TMDB images fetch failed for {MediaType} {TmdbId}", mediaType, movie.Id);
+            return new();
+        }
+    }
+
+    // Global image gallery (lightbox) state, rendered once by GalleryHost in the layout
+    public IReadOnlyList<string> GalleryPaths { get; private set; } = Array.Empty<string>();
+    public int GalleryIndex { get; private set; }
+    public bool IsGalleryOpen { get; private set; }
+    /// <summary>The list item the gallery was opened for.</summary>
+    public WatchlistItem? GalleryItem { get; private set; }
+    /// <summary>TMDB record of the gallery title; may be a partial record until the full details arrive.</summary>
+    public TmdbMovie? GalleryMovie { get; private set; }
+    /// <summary>Real IMDb id of the gallery title; null while it is still being resolved for search/discovery items.</summary>
+    public string? GalleryImdbId { get; private set; }
+    public bool IsGalleryImdbIdLoading { get; private set; }
+    /// <summary>True when the side panel is open because the gallery's info toggle opened it.</summary>
+    public bool IsGalleryInfoPanelOpen => IsSidePanelOpen && _galleryPanelActive;
+    public event Action? OnGalleryChanged;
+    private int _galleryRequestId;
+    private bool _galleryPanelActive;
+    private Func<Task>? _galleryShowDetails;
+
+    /// <summary>
+    /// Opens the gallery with the item's images. Returns false when there is nothing to show.
+    /// <paramref name="showDetails"/> is how the caller normally opens the info panel for this item.
+    /// </summary>
+    public async Task<bool> OpenGalleryAsync(WatchlistItem item, Func<Task>? showDetails = null)
+    {
+        var requestId = ++_galleryRequestId;
+        var movie = await ResolveTmdbMovieAsync(item);
+        var paths = movie == null ? new List<string>() : await GetBackdropPathsAsync(movie);
+
+        // A newer request (or a close) happened while this one was loading.
+        if (requestId != _galleryRequestId) return true;
+        if (movie == null || paths.Count == 0) return false;
+
+        GalleryItem = item;
+        GalleryMovie = movie;
+        GalleryImdbId = IsPseudoTmdbId(item.ImdbId) ? movie.ImdbId : item.ImdbId;
+        _galleryShowDetails = showDetails;
+        _galleryPanelActive = IsSidePanelOpen && SelectedItem == item;
+        GalleryPaths = paths;
+        GalleryIndex = 0;
+        IsGalleryOpen = true;
+        IsGalleryImdbIdLoading = string.IsNullOrEmpty(GalleryImdbId);
+        OnGalleryChanged?.Invoke();
+
+        if (IsGalleryImdbIdLoading) _ = ResolveGalleryImdbIdAsync(requestId, movie);
+        return true;
+    }
+
+    // Search/discovery items only know their TMDB id; the details page link and library lookup need the IMDb id.
+    private async Task ResolveGalleryImdbIdAsync(int requestId, TmdbMovie movie)
+    {
+        var details = await GetTmdbDetailsByIdAsync(movie.Id, NormalizeMediaType(movie.MediaType, movie));
+        if (requestId != _galleryRequestId) return;
+
+        // Some TMDB titles have no IMDb id at all; the loading flag still has to clear.
+        IsGalleryImdbIdLoading = false;
+        if (details != null)
+        {
+            GalleryMovie = details;
+            GalleryImdbId = details.ImdbId;
+        }
+        OnGalleryChanged?.Invoke();
+    }
+
+    public async Task ToggleGalleryInfoPanelAsync()
+    {
+        var item = GalleryItem;
+        if (item == null) return;
+
+        if (IsGalleryInfoPanelOpen)
+        {
+            CloseSidePanel();
+            return;
+        }
+
+        _galleryPanelActive = true;
+        if (_galleryShowDetails != null) await _galleryShowDetails();
+        else await ShowDetailsAsync(item);
+    }
+
+    public void SetGalleryIndex(int index)
+    {
+        if (GalleryPaths.Count == 0) return;
+        GalleryIndex = Math.Clamp(index, 0, GalleryPaths.Count - 1);
+        OnGalleryChanged?.Invoke();
+    }
+
+    public void CloseGallery()
+    {
+        _galleryRequestId++;
+        if (!IsGalleryOpen) return;
+        IsGalleryOpen = false;
+        GalleryItem = null;
+        GalleryMovie = null;
+        GalleryImdbId = null;
+        IsGalleryImdbIdLoading = false;
+        _galleryShowDetails = null;
+        _galleryPanelActive = false;
+        OnGalleryChanged?.Invoke();
     }
 
     public async Task<List<TmdbEpisode>> GetTmdbEpisodesAsync(int tvId, int seasonNumber)
