@@ -5,12 +5,38 @@
     <div class="imglb-overlay @OverlayClass" @onclick="Close">
         <div class="imglb-stage @(IsZoomed ? "zoomed" : "") @(Tools != null ? "has-tools" : "")" @onclick:stopPropagation="true" @onkeydown="HandleKeyDown" tabindex="0" @ref="stageEl">
             <div class="imglb-viewport" @onclick="Close">
-                <img class="imglb-img @(IsZoomed ? "zoomed" : "")"
-                     src="@GetFullUrl(CurrentPath)"
-                     alt="Image"
+                @* The frame is sized from the image's aspect ratio (set by whichever image loads first), so the
+                   w300 thumbnail and the full image fill exactly the same box; the full one fades in over the thumbnail.
+                   Keyed per image so the ratio and loaded flags never carry over to the next photo. *@
+                <div class="imglb-frame @(IsZoomed ? "zoomed" : "")"
+                     @key="CurrentPath"
                      style="transform: scale(@Zoom.ToString(System.Globalization.CultureInfo.InvariantCulture));"
                      @onclick:stopPropagation="true"
-                     @onclick="ToggleZoom" />
+                     @onclick="ToggleZoom">
+                    @if (GetThumbUrl(CurrentPath) is { } thumbUrl)
+                    {
+                        <img class="imglb-img imglb-thumb" src="@thumbUrl" alt="" aria-hidden="true" onload="@FrameSizeScript" />
+                    }
+                    <img class="imglb-img imglb-full"
+                         src="@GetFullUrl(CurrentPath)"
+                         alt="Image"
+                         onload="@(FrameSizeScript + "this.dataset.loaded='1';")" />
+                </div>
+            </div>
+
+            @* Warm the browser cache with the neighbouring photos so Prev/Next show up immediately. *@
+            <div class="imglb-preload" aria-hidden="true">
+                @foreach (var i in new[] { Index - 1, Index + 1 })
+                {
+                    if (i >= 0 && i < Paths.Count)
+                    {
+                        if (GetThumbUrl(Paths[i]) is { } preThumb)
+                        {
+                            <img src="@preThumb" alt="" />
+                        }
+                        <img src="@GetFullUrl(Paths[i])" alt="" />
+                    }
+                }
             </div>
 
             <div class="imglb-bottom" @onclick="Close">
@@ -58,6 +84,13 @@
     [Parameter] public EventCallback<int> IndexChanged { get; set; }
 
     [Parameter] public string BaseUrl { get; set; } = "https://image.tmdb.org/t/p/original";
+
+    /// <summary>Small size shown instantly while the full image downloads; empty disables the placeholder.</summary>
+    [Parameter] public string ThumbBaseUrl { get; set; } = "https://image.tmdb.org/t/p/w300";
+
+    // Plain DOM onload handler: gives the frame the image's aspect ratio and reveals it.
+    private const string FrameSizeScript =
+        "var f=this.parentElement;if(!f.dataset.ready){f.style.setProperty('--ar',this.naturalWidth/this.naturalHeight);f.dataset.ready='1';}";
 
     /// <summary>Optional controls shown in a vertical rail on the right edge of the stage.</summary>
     [Parameter] public RenderFragment? Tools { get; set; }
@@ -131,6 +164,18 @@
         var baseUrl = BaseUrl?.TrimEnd('/') ?? "";
         var p = path.TrimStart('/');
         return string.IsNullOrEmpty(baseUrl) ? $"/{p}" : $"{baseUrl}/{p}";
+    }
+
+    // Only TMDB-relative paths have smaller sizes; absolute and data: URLs get no placeholder.
+    private string? GetThumbUrl(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(ThumbBaseUrl)) return null;
+        if (path.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return $"{ThumbBaseUrl.TrimEnd('/')}/{path.TrimStart('/')}";
     }
 
     private async Task Close()
@@ -229,23 +274,51 @@
         align-items: center;
         justify-content: center;
         padding: 18px;
+        container-type: size;
     }
 
-    .imglb-img {
-        max-width: 100%;
-        max-height: 100%;
-        border-radius: 0;
+    /* Largest box with the image's aspect ratio (--ar) that fits the viewport: thumbnail and full image share it. */
+    .imglb-frame {
+        position: relative;
+        flex: 0 0 auto;
+        width: min(100cqw, calc(100cqh * var(--ar, 1.7778)));
+        aspect-ratio: var(--ar, 1.7778);
         box-shadow: 0 18px 60px rgba(0,0,0,0.55);
         transform-origin: center center;
         transition: transform 0.12s ease-out;
         cursor: zoom-in;
+        visibility: hidden; /* until the first image tells us its ratio */
+    }
+
+    .imglb-frame[data-ready] { visibility: visible; }
+    .imglb-frame.zoomed { cursor: zoom-out; }
+
+    .imglb-img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
         user-select: none;
         -webkit-user-drag: none;
     }
 
-    .imglb-img.zoomed {
-        cursor: zoom-out;
+    .imglb-full {
+        opacity: 0;
+        transition: opacity 0.2s ease-out;
     }
+
+    .imglb-full[data-loaded] { opacity: 1; }
+
+    .imglb-preload {
+        position: absolute;
+        width: 0;
+        height: 0;
+        overflow: hidden;
+        visibility: hidden;
+    }
+
+    .imglb-preload img { width: 1px; height: 1px; }
 
     .imglb-btn {
         border: 0;
@@ -279,11 +352,6 @@
 
     .imglb-stage.zoomed .imglb-viewport {
         padding: 0;
-    }
-
-    .imglb-stage.zoomed .imglb-img {
-        max-width: 100%;
-        max-height: 100%;
     }
 
     .imglb-tools {
