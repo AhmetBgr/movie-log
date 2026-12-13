@@ -486,7 +486,7 @@
             display: flex;
             flex-direction: column;
             max-height: min(88vh, 860px);
-            max-width: 980px;
+            max-width: 1120px;
             overflow: hidden;
             width: 100%;
         }
@@ -534,9 +534,29 @@
             padding: 13px;
         }
 
+        .home-modal-kpi { min-width: 0; }
         .home-modal-kpi strong { color: #0f172a; display: block; font-size: 1.3rem; line-height: 1.1; }
+        .home-modal-kpi strong small { color: #64748b; font-size: 0.75rem; font-weight: 700; }
         .home-modal-kpi span { color: #64748b; display: block; font-size: 0.67rem; font-weight: 750; margin-top: 5px; text-transform: uppercase; }
+        .home-modal-kpi em { color: #94a3b8; display: block; font-size: 0.72rem; font-style: normal; font-weight: 650; margin-top: 4px; }
+        .home-modal-kpi em.up { color: #059669; }
+        .home-modal-kpi em.down { color: #dc2626; }
         .home-modal-section-title { color: #334155; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.05em; margin: 22px 0 10px; text-transform: uppercase; }
+        .home-modal-section-title small { color: #94a3b8; font-size: 0.68rem; font-weight: 650; letter-spacing: 0; margin-left: 6px; text-transform: none; }
+        .home-modal-grid { display: grid; gap: 0 22px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .home-modal-chart { min-width: 0; }
+        .home-apex { margin-left: -6px; margin-right: -6px; min-height: 1px; }
+        .home-apex.clickable, .home-modal-chart.clickable { cursor: pointer; }
+        .home-apex-tooltip { display: grid; gap: 2px; padding: 8px 10px; }
+        .home-apex-tooltip strong { color: #0f172a; font-size: 0.8rem; }
+        .home-apex-tooltip span { color: #64748b; font-size: 0.72rem; }
+        .home-table-link { background: none; border: 0; color: inherit; font-weight: inherit; padding: 0; text-align: left; text-decoration: none; }
+        .home-table-link:hover { color: #4f46e5; text-decoration: underline; }
+        .home-rank-list { counter-reset: rank; display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+        .home-rank-list li { align-items: baseline; border-bottom: 1px solid #f1f5f9; display: grid; font-size: 0.85rem; gap: 10px; grid-template-columns: 44px minmax(0, 1fr) auto; padding: 4px 2px; }
+        .home-rank-list li strong { font-variant-numeric: tabular-nums; text-align: right; }
+        .home-rank-list li .home-table-link { color: #1e293b; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .home-rank-list li small { color: #94a3b8; font-size: 0.72rem; white-space: nowrap; }
 
         .home-modal-table {
             border: 1px solid #e9edf3;
@@ -567,6 +587,7 @@
             .home-stats-modal-header { padding: 16px; }
             .home-stats-modal-body { padding: 16px; }
             .home-modal-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .home-modal-grid { grid-template-columns: 1fr; }
             .home-modal-table { overflow-x: auto; }
             .home-modal-table-row { min-width: 580px; }
         }
@@ -767,21 +788,11 @@
                 </div>
             </div>
 
-            <div class="home-chart-scroll mt-2">
-                @{ var maxMonth = MoviesPerMonth.Any() ? MoviesPerMonth.Max(x => x.Value) : 0; }
-                <div class="home-activity-chart" role="img" aria-label="Monthly watched activity for @SelectedYear">
-                    @foreach (var month in MoviesPerMonth)
-                    {
-                        var height = maxMonth > 0 ? month.Value * 100d / maxMonth : 0;
-                        <div class="home-activity-column" title="@month.Key @SelectedYear: @month.Value marked watched">
-                            <div class="home-activity-count">@(month.Value > 0 ? month.Value.ToString() : "")</div>
-                            <div class="home-activity-track">
-                                <div class="home-activity-bar @(month.Value == 0 ? "empty" : "")" style="height:@CssPercent(height);"></div>
-                            </div>
-                            <div class="home-chart-label">@month.Key</div>
-                        </div>
-                    }
-                </div>
+            <div class="home-apex mt-2" role="img" aria-label="Monthly watched activity for @SelectedYear">
+                <ApexChart @key="@($"act-{_statsVersion}")" TItem="ChartPoint" Options="MonthOptions" Height="@("240")">
+                    <ApexPointSeries TItem="ChartPoint" Items="MonthPoints" Name="Watched" SeriesType="SeriesType.Bar"
+                                     XValue="p => p.Label" YValue="p => p.Value" Color="#10b981" />
+                </ApexChart>
             </div>
         </div>
         </div>
@@ -817,23 +828,12 @@
 
                     @if (RatedCount > 0)
                     {
-                        var maxRatingBucket = RatingDistribution.Max(x => x.Count);
-                        <div class="home-histogram" role="group" aria-label="Rating distribution">
-                            @foreach (var bucket in RatingDistribution)
-                            {
-                                var height = maxRatingBucket > 0 ? bucket.Count * 100d / maxRatingBucket : 0;
-                                <button class="home-histogram-column cursor-pointer"
-                                        title="@bucket.Label: @bucket.Count titles"
-                                        aria-label="@bucket.Label, @bucket.Count titles. Open in library."
-                                        disabled="@(bucket.Count == 0)"
-                                        @onclick="() => OpenRatingRange(bucket.Lower, bucket.Upper)">
-                                    <span class="home-histogram-count">@(bucket.Count > 0 ? bucket.Count.ToString() : "")</span>
-                                    <span class="home-histogram-track">
-                                        <span class="home-histogram-fill" style="height:@CssPercent(height);background:@Visuals.GetRatingColor(bucket.Upper);"></span>
-                                    </span>
-                                    <span class="home-histogram-label">@bucket.ShortLabel</span>
-                                </button>
-                            }
+                        <div class="home-apex clickable" role="img" aria-label="Rating distribution">
+                            <ApexChart @key="@($"rate-{_statsVersion}")" TItem="ChartPoint" Options="RatingBucketOptions" Height="@("210")"
+                                       OnDataPointSelection="OnRatingBucketSelected">
+                                <ApexPointSeries TItem="ChartPoint" Items="RatingBucketPoints" Name="Titles" SeriesType="SeriesType.Bar"
+                                                 XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                            </ApexChart>
                         </div>
                     }
                     else
@@ -855,19 +855,11 @@
                         </button>
                     </div>
 
-                    <div class="home-reaction-bar" role="img" aria-label="@LikedCount liked, @DislikedCount disliked, @UnmarkedCount unmarked">
-                        @if (LikedCount > 0)
-                        {
-                            <div class="home-reaction-liked" style="width:@CssPercent(LikePercentage);" title="Liked: @LikedCount (@FormatPercent(LikePercentage))"></div>
-                        }
-                        @if (DislikedCount > 0)
-                        {
-                            <div class="home-reaction-disliked" style="width:@CssPercent(DislikePercentage);" title="Disliked: @DislikedCount (@FormatPercent(DislikePercentage))"></div>
-                        }
-                        @if (UnmarkedCount > 0)
-                        {
-                            <div class="home-reaction-unmarked" style="width:@CssPercent(UnmarkedPercentage);" title="Unmarked: @UnmarkedCount (@FormatPercent(UnmarkedPercentage))"></div>
-                        }
+                    <div class="home-apex mt-3" role="img" aria-label="@LikedCount liked, @DislikedCount disliked, @UnmarkedCount unmarked">
+                        <ApexChart @key="@($"react-{_statsVersion}")" TItem="ChartPoint" Options="DonutOptions" Height="@("220")">
+                            <ApexPointSeries TItem="ChartPoint" Items="ReactionPoints" Name="Titles" SeriesType="SeriesType.Donut"
+                                             XValue="p => p.Label" YValue="p => p.Value" />
+                        </ApexChart>
                     </div>
 
                     <div class="home-reaction-list">
@@ -995,9 +987,9 @@
                 </div>
                 <div class="d-flex flex-column align-items-lg-end gap-2">
                     <div class="home-profile-tabs" role="tablist" aria-label="Library profile view">
-                        <button role="tab" aria-selected="@(_profileView == "decades")" class="home-profile-tab @(_profileView == "decades" ? "active" : "")" @onclick='() => _profileView = "decades"'>Decades</button>
-                        <button role="tab" aria-selected="@(_profileView == "runtime")" class="home-profile-tab @(_profileView == "runtime" ? "active" : "")" @onclick='() => _profileView = "runtime"'>Runtime</button>
-                        <button role="tab" aria-selected="@(_profileView == "types")" class="home-profile-tab @(_profileView == "types" ? "active" : "")" @onclick='() => _profileView = "types"'>Title type</button>
+                        <button role="tab" aria-selected="@(_profileView == "decades")" class="home-profile-tab @(_profileView == "decades" ? "active" : "")" @onclick='() => SetProfileView("decades")'>Decades</button>
+                        <button role="tab" aria-selected="@(_profileView == "runtime")" class="home-profile-tab @(_profileView == "runtime" ? "active" : "")" @onclick='() => SetProfileView("runtime")'>Runtime</button>
+                        <button role="tab" aria-selected="@(_profileView == "types")" class="home-profile-tab @(_profileView == "types" ? "active" : "")" @onclick='() => SetProfileView("types")'>Title type</button>
                     </div>
                     <button type="button" class="home-see-more" @onclick='() => OpenExpandedStats(StatsSection.Profile)'>
                         See more <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
@@ -1005,18 +997,13 @@
                 </div>
             </div>
 
-            @if (CurrentProfileDistribution.Any())
+            @if (ProfilePoints.Any())
             {
-                var maxProfile = CurrentProfileDistribution.Max(x => x.Value);
-                <div class="home-profile-grid">
-                    @foreach (var entry in CurrentProfileDistribution)
-                    {
-                        <div class="home-profile-row" title="@entry.Key: @entry.Value watched">
-                            <span class="home-profile-label">@entry.Key</span>
-                            <div class="home-progress-track"><div class="home-progress-fill" style="width:@CssPercent(entry.Value * 100d / maxProfile);background:linear-gradient(90deg,#a78bfa,#7c3aed);"></div></div>
-                            <span class="home-profile-count">@entry.Value</span>
-                        </div>
-                    }
+                <div class="home-apex mt-3">
+                    <ApexChart @key="@($"profile-{_profileView}-{_statsVersion}")" TItem="ChartPoint" Options="ProfileOptions" Height="@("230")">
+                        <ApexPointSeries TItem="ChartPoint" Items="ProfilePoints" Name="Watched" SeriesType="SeriesType.Bar"
+                                         XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                    </ApexChart>
                 </div>
             }
             else
@@ -1053,94 +1040,220 @@
                         {
                             case StatsSection.Activity:
                                 <div class="home-modal-kpis">
-                                    <div class="home-modal-kpi"><strong>@YearlyTotal</strong><span>Watched in @SelectedYear</span></div>
-                                    <div class="home-modal-kpi"><strong>@MonthlyAverage.ToString("0.0")</strong><span>Monthly average</span></div>
-                                    <div class="home-modal-kpi"><strong>@BusiestMonth</strong><span>Busiest month</span></div>
-                                    <div class="home-modal-kpi"><strong>@ActiveMonthCount</strong><span>Active months</span></div>
+                                    <div class="home-modal-kpi">
+                                        <strong>@YearlyTotal</strong><span>Watched in @SelectedYear</span>
+                                        @if (PreviousYearSamePeriod.HasValue)
+                                        {
+                                            var diff = YearlyTotal - PreviousYearSamePeriod.Value;
+                                            <em class="@(diff >= 0 ? "up" : "down")" title="Compared with the same period of @(SelectedYear - 1)">
+                                                @(diff >= 0 ? "▲" : "▼") @Math.Abs(diff) vs @(SelectedYear - 1)
+                                            </em>
+                                        }
+                                    </div>
+                                    <div class="home-modal-kpi"><strong>@SelectedYearHours.ToString("0")</strong><span>Hours watched</span><em>@MonthlyAverage.ToString("0.0") titles / month</em></div>
+                                    <div class="home-modal-kpi"><strong style="color:@(SelectedYearAvgRating.HasValue ? Visuals.GetRatingColor(SelectedYearAvgRating.Value) : "inherit");">@(SelectedYearAvgRating?.ToString("0.0") ?? "—")</strong><span>Avg rating in @SelectedYear</span><em>All-time @(RatedCount > 0 ? AvgRating.ToString("0.0") : "—")</em></div>
+                                    <div class="home-modal-kpi"><strong>@BusiestMonth</strong><span>Busiest month</span><em>@ActiveMonthCount active months</em></div>
                                 </div>
 
-                                <div class="home-chart-scroll">
-                                    @{ var modalMaxMonth = MoviesPerMonth.Any() ? MoviesPerMonth.Max(x => x.Value) : 0; }
-                                    <div class="home-activity-chart" role="img" aria-label="Expanded monthly watched activity for @SelectedYear">
-                                        @foreach (var month in MoviesPerMonth)
-                                        {
-                                            var height = modalMaxMonth > 0 ? month.Value * 100d / modalMaxMonth : 0;
-                                            <div class="home-activity-column" title="@month.Key @SelectedYear: @month.Value marked watched">
-                                                <div class="home-activity-count">@(month.Value > 0 ? month.Value.ToString() : "")</div>
-                                                <div class="home-activity-track"><div class="home-activity-bar @(month.Value == 0 ? "empty" : "")" style="height:@CssPercent(height);"></div></div>
-                                                <div class="home-chart-label">@month.Key</div>
-                                            </div>
-                                        }
+                                <div class="home-modal-chart">
+                                    <h3 class="home-modal-section-title">@SelectedYear by month <small>bars: @SelectedYear · line: @(SelectedYear - 1)</small></h3>
+                                    <ApexChart TItem="ChartPoint" Options="MonthCompareOptions" Height="@("260")">
+                                        <ApexPointSeries TItem="ChartPoint" Items="MonthPoints" Name="@SelectedYear.ToString()" SeriesType="SeriesType.Bar"
+                                                         XValue="p => p.Label" YValue="p => p.Value" Color="#10b981" />
+                                        <ApexPointSeries TItem="ChartPoint" Items="PrevYearMonthPoints" Name="@((SelectedYear - 1).ToString())" SeriesType="SeriesType.Line"
+                                                         XValue="p => p.Label" YValue="p => p.Value" Color="#94a3b8" />
+                                    </ApexChart>
+                                </div>
+
+                                <div class="home-modal-grid">
+                                    <div class="home-modal-chart clickable">
+                                        <h3 class="home-modal-section-title">Titles per year <small>select a year</small></h3>
+                                        <ApexChart TItem="ChartPoint" Options="ColumnOptions" Height="@("230")" OnDataPointSelection="OnYearSelected">
+                                            <ApexPointSeries TItem="ChartPoint" Items="YearTotalPoints" Name="Watched" SeriesType="SeriesType.Bar"
+                                                             XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                        </ApexChart>
+                                    </div>
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Day of the week <small>all years</small></h3>
+                                        <ApexChart TItem="ChartPoint" Options="ColumnOptions" Height="@("230")">
+                                            <ApexPointSeries TItem="ChartPoint" Items="WeekdayPoints" Name="Watched" SeriesType="SeriesType.Bar"
+                                                             XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                        </ApexChart>
                                     </div>
                                 </div>
 
+                                @if (HeatmapRows.Count > 1)
+                                {
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Every month at a glance</h3>
+                                        <ApexChart TItem="ChartPoint" Options="HeatmapOptions" Height="@((60 + HeatmapRows.Count * 34).ToString())">
+                                            @foreach (var row in HeatmapRows)
+                                            {
+                                                <ApexPointSeries TItem="ChartPoint" Items="row.Months" Name="@row.Year.ToString()" SeriesType="SeriesType.Heatmap"
+                                                                 XValue="p => p.Label" YValue="p => p.Value" />
+                                            }
+                                        </ApexChart>
+                                    </div>
+                                }
+
                                 <h3 class="home-modal-section-title">Year comparison</h3>
-                                <div class="home-modal-table">
-                                    <div class="home-modal-table-row header"><span>Year</span><span>Watched</span><span>Avg / month</span><span>Busiest</span></div>
-                                    @foreach (var year in ActivityByYear)
-                                    {
-                                        <div class="home-modal-table-row">
-                                            <span class="home-modal-table-name">@year.Year · @year.ActiveMonths active months</span>
-                                            <span class="home-modal-table-value">@year.Count</span>
-                                            <span class="home-modal-table-value">@year.MonthlyAverage.ToString("0.0")</span>
-                                            <span class="home-modal-table-value">@year.BusiestMonth</span>
-                                        </div>
-                                    }
-                                </div>
+                                <StatTable TItem="YearDetail" Rows="YearDetails" Columns="YearColumns" DefaultSortColumn="0" />
                                 break;
 
                             case StatsSection.Ratings:
                                 <div class="home-modal-kpis">
-                                    <div class="home-modal-kpi"><strong style="color:@Visuals.GetRatingColor(AvgRating);">@(RatedCount > 0 ? AvgRating.ToString("0.0") : "—")</strong><span>Average</span></div>
-                                    <div class="home-modal-kpi"><strong style="color:@Visuals.GetRatingColor(MedianRating);">@(RatedCount > 0 ? MedianRating.ToString("0.0") : "—")</strong><span>Median</span></div>
-                                    <div class="home-modal-kpi"><strong>@(RatedCount > 0 ? HighestRating : "—")</strong><span>Highest</span></div>
-                                    <div class="home-modal-kpi"><strong>@(RatedCount > 0 ? LowestRating : "—")</strong><span>Lowest</span></div>
+                                    <div class="home-modal-kpi"><strong style="color:@Visuals.GetRatingColor(AvgRating);">@(RatedCount > 0 ? AvgRating.ToString("0.0") : "—")</strong><span>Average</span><em>Median @(RatedCount > 0 ? MedianRating.ToString("0.0") : "—")</em></div>
+                                    <div class="home-modal-kpi"><strong>@RatingStdDev.ToString("0.0")</strong><span>Spread (std dev)</span><em>@LowestRating – @HighestRating range</em></div>
+                                    <div class="home-modal-kpi"><strong>@FormatPercent(ExcellentPercent)</strong><span>Rated 80+</span><em>@RatingCoveragePercent% of watched rated</em></div>
+                                    <div class="home-modal-kpi">
+                                        <strong style="color:@(TmdbDelta >= 0 ? "#059669" : "#dc2626");">@(TmdbDelta.HasValue ? FormatDelta(TmdbDelta.Value) : "—")</strong>
+                                        <span>vs TMDB</span>
+                                        <em>@(TmdbDelta >= 0 ? "You rate higher" : TmdbDelta < 0 ? "You rate lower" : "No TMDB scores") · @RatingVsTmdbItems.Count titles</em>
+                                    </div>
                                 </div>
 
                                 @if (RatedCount > 0)
                                 {
-                                    var modalMaxRating = RatingDistribution.Max(x => x.Count);
-                                    <div class="home-histogram" role="group" aria-label="Expanded rating distribution">
-                                        @foreach (var bucket in RatingDistribution)
-                                        {
-                                            var height = modalMaxRating > 0 ? bucket.Count * 100d / modalMaxRating : 0;
-                                            <button class="home-histogram-column cursor-pointer" title="@bucket.Label: @bucket.Count titles" disabled="@(bucket.Count == 0)" @onclick="() => OpenRatingRange(bucket.Lower, bucket.Upper)">
-                                                <span class="home-histogram-count">@(bucket.Count > 0 ? bucket.Count.ToString() : "")</span>
-                                                <span class="home-histogram-track"><span class="home-histogram-fill" style="height:@CssPercent(height);background:@Visuals.GetRatingColor(bucket.Upper);"></span></span>
-                                                <span class="home-histogram-label">@bucket.ShortLabel</span>
-                                            </button>
-                                        }
+                                    <div class="home-modal-chart clickable">
+                                        <h3 class="home-modal-section-title">Distribution in 5-point steps <small>select a bar to open it in the library</small></h3>
+                                        <ApexChart TItem="ChartPoint" Options="RatingBucketOptions" Height="@("240")" OnDataPointSelection="OnRatingBucketSelected">
+                                            <ApexPointSeries TItem="ChartPoint" Items="FineRatingPoints" Name="Titles" SeriesType="SeriesType.Bar"
+                                                             XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                        </ApexChart>
                                     </div>
-                                }
 
-                                <h3 class="home-modal-section-title">Rating bands · @RatingCoveragePercent% of watched titles rated</h3>
-                                <div class="home-modal-table">
-                                    <div class="home-modal-table-row header"><span>Band</span><span>Range</span><span>Titles</span><span>Share</span></div>
-                                    @foreach (var band in RatingBands)
+                                    <div class="home-modal-grid">
+                                        <div class="home-modal-chart">
+                                            <h3 class="home-modal-section-title">Your rating vs TMDB <small>each dot is a title</small></h3>
+                                            @if (RatingVsTmdbItems.Any())
+                                            {
+                                                <ApexChart TItem="WatchlistItem" Options="ScatterOptions" Height="@("280")" XAxisType="XAxisType.Numeric">
+                                                    <ChildContent>
+                                                        <ApexPointSeries TItem="WatchlistItem" Items="RatingVsTmdbItems" Name="Titles" SeriesType="SeriesType.Scatter"
+                                                                         XValue="i => (decimal)Math.Round(i.VoteAverage!.Value * 10, 1)" YValue="i => i.Rating20" />
+                                                    </ChildContent>
+                                                    <ApexPointTooltip>
+                                                        @{ var hovered = context.DataPoint.Items.FirstOrDefault(); }
+                                                        @if (hovered != null)
+                                                        {
+                                                            <div class="home-apex-tooltip">
+                                                                <strong>@hovered.Title</strong>
+                                                                <span>You @hovered.Rating20 · TMDB @((hovered.VoteAverage!.Value * 10).ToString("0"))</span>
+                                                            </div>
+                                                        }
+                                                    </ApexPointTooltip>
+                                                </ApexChart>
+                                            }
+                                            else
+                                            {
+                                                <div class="home-empty">No titles have both your rating and a TMDB score.</div>
+                                            }
+                                        </div>
+                                        <div class="home-modal-chart">
+                                            <h3 class="home-modal-section-title">By release decade <small>titles · avg rating</small></h3>
+                                            <ApexChart TItem="ComboPoint" Options="ComboOptions" Height="@("280")">
+                                                <ApexPointSeries TItem="ComboPoint" Items="RatingByDecade" Name="Titles" SeriesType="SeriesType.Bar"
+                                                                 XValue="p => p.Label" YValue="p => p.Count" />
+                                                <ApexPointSeries TItem="ComboPoint" Items="RatingByDecade" Name="Avg rating" SeriesType="SeriesType.Line"
+                                                                 XValue="p => p.Label" YValue="p => p.Average" />
+                                            </ApexChart>
+                                        </div>
+                                    </div>
+
+                                    @if (RatingByWatchYear.Count > 1)
                                     {
-                                        <div class="home-modal-table-row">
-                                            <span class="home-modal-table-name">@band.Name</span>
-                                            <span class="home-modal-table-value">@band.Range</span>
-                                            <span class="home-modal-table-value">@band.Count</span>
-                                            <span class="home-modal-table-value">@FormatPercent(Percentage(band.Count, RatedCount))</span>
+                                        <div class="home-modal-chart">
+                                            <h3 class="home-modal-section-title">Are you getting harsher? <small>avg rating by year watched</small></h3>
+                                            <ApexChart TItem="ComboPoint" Options="ComboOptions" Height="@("250")">
+                                                <ApexPointSeries TItem="ComboPoint" Items="RatingByWatchYear" Name="Titles" SeriesType="SeriesType.Bar"
+                                                                 XValue="p => p.Label" YValue="p => p.Count" />
+                                                <ApexPointSeries TItem="ComboPoint" Items="RatingByWatchYear" Name="Avg rating" SeriesType="SeriesType.Line"
+                                                                 XValue="p => p.Label" YValue="p => p.Average" />
+                                            </ApexChart>
                                         </div>
                                     }
-                                </div>
+
+                                    <div class="home-modal-grid">
+                                        <div>
+                                            <h3 class="home-modal-section-title">Your top 10</h3>
+                                            <ol class="home-rank-list">
+                                                @foreach (var item in TopRatedItems)
+                                                {
+                                                    <li>
+                                                        <strong style="color:@Visuals.GetRatingColor(item.Rating20 ?? 0);">@item.Rating20</strong>
+                                                        <button type="button" class="home-table-link" @onclick="() => Watchlist.ShowDetailsAsync(item)">@item.Title</button>
+                                                        <small>@GetYearOnly(item.Year)</small>
+                                                    </li>
+                                                }
+                                            </ol>
+                                        </div>
+                                        <div>
+                                            <h3 class="home-modal-section-title">Biggest disagreements with TMDB</h3>
+                                            @if (Disagreements.Any())
+                                            {
+                                                <ol class="home-rank-list">
+                                                    @foreach (var d in Disagreements)
+                                                    {
+                                                        <li>
+                                                            <strong style="color:@(d.Diff >= 0 ? "#059669" : "#dc2626");">@FormatDelta(d.Diff)</strong>
+                                                            <button type="button" class="home-table-link" @onclick="() => Watchlist.ShowDetailsAsync(d.Item)">@d.Item.Title</button>
+                                                            <small>you @d.Mine · TMDB @d.Tmdb.ToString("0")</small>
+                                                        </li>
+                                                    }
+                                                </ol>
+                                            }
+                                            else
+                                            {
+                                                <div class="home-empty">No TMDB scores to compare with.</div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="home-empty">Rate watched titles to see rating statistics.</div>
+                                }
                                 break;
 
                             case StatsSection.Reactions:
                                 <div class="home-modal-kpis">
-                                    <div class="home-modal-kpi"><strong>@LikedCount</strong><span>Liked · @FormatPercent(LikePercentage)</span></div>
-                                    <div class="home-modal-kpi"><strong>@DislikedCount</strong><span>Disliked · @FormatPercent(DislikePercentage)</span></div>
-                                    <div class="home-modal-kpi"><strong>@ReactionCoveragePercent%</strong><span>Reaction coverage</span></div>
-                                    <div class="home-modal-kpi"><strong>@UnmarkedCount</strong><span>No reaction</span></div>
+                                    <div class="home-modal-kpi"><strong style="color:#16a34a;">@LikedCount</strong><span>Liked</span><em>@FormatPercent(LikePercentage) of library</em></div>
+                                    <div class="home-modal-kpi"><strong style="color:#dc2626;">@DislikedCount</strong><span>Disliked</span><em>@FormatPercent(DislikePercentage) of library</em></div>
+                                    <div class="home-modal-kpi"><strong>@ReactionCoveragePercent%</strong><span>Reaction coverage</span><em>@UnmarkedCount without a reaction</em></div>
+                                    <div class="home-modal-kpi">
+                                        <strong>@(AvgRatingLiked?.ToString("0") ?? "—") / @(AvgRatingDisliked?.ToString("0") ?? "—")</strong>
+                                        <span>Avg rating liked / disliked</span>
+                                        <em>Where your thumbs line up with scores</em>
+                                    </div>
                                 </div>
 
-                                <div class="home-reaction-bar" role="img" aria-label="Expanded reaction distribution">
-                                    <div class="home-reaction-liked" style="width:@CssPercent(LikePercentage);"></div>
-                                    <div class="home-reaction-disliked" style="width:@CssPercent(DislikePercentage);"></div>
-                                    <div class="home-reaction-unmarked" style="width:@CssPercent(UnmarkedPercentage);"></div>
+                                <div class="home-modal-grid">
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Overall</h3>
+                                        <ApexChart TItem="ChartPoint" Options="DonutOptions" Height="@("260")">
+                                            <ApexPointSeries TItem="ChartPoint" Items="ReactionPoints" Name="Titles" SeriesType="SeriesType.Donut"
+                                                             XValue="p => p.Label" YValue="p => p.Value" />
+                                        </ApexChart>
+                                    </div>
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Like rate by your rating <small>share liked among reacted</small></h3>
+                                        <ApexChart TItem="ChartPoint" Options="PercentColumnOptions" Height="@("260")">
+                                            <ApexPointSeries TItem="ChartPoint" Items="LikeRateByRating" Name="Liked" SeriesType="SeriesType.Bar"
+                                                             XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                        </ApexChart>
+                                    </div>
                                 </div>
+
+                                @if (LikeRateByGenre.Any())
+                                {
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Most liked genres <small>genres with at least 3 reactions</small></h3>
+                                        <ApexChart TItem="ChartPoint" Options="HorizontalPercentOptions" Height="@((50 + LikeRateByGenre.Count * 28).ToString())">
+                                            <ApexPointSeries TItem="ChartPoint" Items="LikeRateByGenre" Name="Liked" SeriesType="SeriesType.Bar"
+                                                             XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                        </ApexChart>
+                                    </div>
+                                }
 
                                 <h3 class="home-modal-section-title">Reactions by library status</h3>
                                 <div class="home-modal-table">
@@ -1159,81 +1272,136 @@
                                 break;
 
                             case StatsSection.Genres:
-                                <div class="home-modal-kpis">
-                                    <div class="home-modal-kpi"><strong>@AllGenreInsights.Count</strong><span>Genres</span></div>
-                                    <div class="home-modal-kpi"><strong>@(AllGenreInsights.FirstOrDefault()?.Name ?? "—")</strong><span>Most watched</span></div>
-                                    <div class="home-modal-kpi"><strong>@(AllGenreInsights.FirstOrDefault()?.Count ?? 0)</strong><span>Top genre titles</span></div>
-                                    <div class="home-modal-kpi"><strong>@WatchedCount</strong><span>Watched titles</span></div>
-                                </div>
-                                <div class="home-modal-table">
-                                    <div class="home-modal-table-row header"><span>Genre</span><span>Watched</span><span>Average</span><span>Liked</span></div>
-                                    @foreach (var genre in AllGenreInsights)
+                                {
+                                    var bestGenre = AllGenreInsights.Where(g => g.RatedCount >= 3).OrderByDescending(g => g.AverageRating).FirstOrDefault();
+                                    var likedGenre = AllGenreInsights.Where(g => g.ReactionCount >= 3).OrderByDescending(g => g.LikePercent).FirstOrDefault();
+                                    <div class="home-modal-kpis">
+                                        <div class="home-modal-kpi"><strong>@AllGenreInsights.Count</strong><span>Genres watched</span><em>@WatchedCount watched titles</em></div>
+                                        <div class="home-modal-kpi"><strong class="text-truncate">@(AllGenreInsights.FirstOrDefault()?.Name ?? "—")</strong><span>Most watched</span><em>@(AllGenreInsights.FirstOrDefault()?.Count ?? 0) titles</em></div>
+                                        <div class="home-modal-kpi"><strong class="text-truncate">@(bestGenre?.Name ?? "—")</strong><span>Highest rated</span><em>@(bestGenre?.AverageRating?.ToString("0.0") ?? "—") avg · 3+ rated</em></div>
+                                        <div class="home-modal-kpi"><strong class="text-truncate">@(likedGenre?.Name ?? "—")</strong><span>Most liked</span><em>@(likedGenre != null ? $"{likedGenre.LikePercent:0}% liked" : "—") · 3+ reactions</em></div>
+                                    </div>
+                                }
+
+                                @if (GenreTreemapPoints.Any())
+                                {
+                                    <div class="home-modal-chart clickable">
+                                        <h3 class="home-modal-section-title">Share of your watching <small>select a genre to open it in Watched</small></h3>
+                                        <ApexChart TItem="ChartPoint" Options="TreemapOptions" Height="@("300")" OnDataPointSelection="OnGenreSelected">
+                                            <ApexPointSeries TItem="ChartPoint" Items="GenreTreemapPoints" Name="Watched" SeriesType="SeriesType.Treemap"
+                                                             XValue="p => p.Label" YValue="p => p.Value" />
+                                        </ApexChart>
+                                    </div>
+                                }
+
+                                <div class="home-modal-grid">
+                                    @if (GenreRatingPoints.Any())
                                     {
-                                        <div class="home-modal-table-row">
-                                            <button class="home-modal-table-name" @onclick="() => OpenGenre(genre.Name)">@genre.Name</button>
-                                            <span class="home-modal-table-value">@genre.Count</span>
-                                            <span class="home-modal-table-value">@(genre.AverageRating?.ToString("0.0") ?? "—") <small>(@genre.RatedCount)</small></span>
-                                            <span class="home-modal-table-value">@(genre.ReactionCount > 0 ? $"{genre.LikePercent:0}%" : "—")</span>
+                                        <div class="home-modal-chart">
+                                            <h3 class="home-modal-section-title">Average rating by genre <small>3+ rated</small></h3>
+                                            <ApexChart TItem="ChartPoint" Options="HorizontalRatingOptions" Height="@((50 + GenreRatingPoints.Count * 26).ToString())">
+                                                <ApexPointSeries TItem="ChartPoint" Items="GenreRatingPoints" Name="Avg rating" SeriesType="SeriesType.Bar"
+                                                                 XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                            </ApexChart>
+                                        </div>
+                                    }
+                                    @if (GenreTrend.Any() && AvailableYears.Count > 1)
+                                    {
+                                        <div class="home-modal-chart">
+                                            <h3 class="home-modal-section-title">Top genres over the years</h3>
+                                            <ApexChart TItem="SeriesPoint" Options="StackedOptions" Height="@("320")">
+                                                @foreach (var genreName in GenreTrendNames)
+                                                {
+                                                    <ApexPointSeries TItem="SeriesPoint" Items="GenreTrend.Where(p => p.Series == genreName)" Name="@genreName" SeriesType="SeriesType.Bar"
+                                                                     XValue="p => p.Label" YValue="p => p.Value" />
+                                                }
+                                            </ApexChart>
                                         </div>
                                     }
                                 </div>
+
+                                <h3 class="home-modal-section-title">All genres</h3>
+                                <StatTable TItem="TasteInsight" Rows="AllGenreInsights" Columns="GenreColumns" SearchText="g => g.Name" SearchPlaceholder="Filter genres…" />
                                 break;
 
                             case StatsSection.Directors:
-                                <div class="home-modal-kpis">
-                                    <div class="home-modal-kpi"><strong>@AllDirectorInsights.Count</strong><span>Directors</span></div>
-                                    <div class="home-modal-kpi"><strong>@(AllDirectorInsights.FirstOrDefault()?.Name ?? "—")</strong><span>Most watched</span></div>
-                                    <div class="home-modal-kpi"><strong>@(AllDirectorInsights.FirstOrDefault()?.Count ?? 0)</strong><span>Top director titles</span></div>
-                                    <div class="home-modal-kpi"><strong>@WatchedCount</strong><span>Watched titles</span></div>
+                                {
+                                    var bestDirector = AllDirectorInsights.Where(d => d.RatedCount >= 2).OrderByDescending(d => d.AverageRating).FirstOrDefault();
+                                    <div class="home-modal-kpis">
+                                        <div class="home-modal-kpi"><strong>@AllDirectorInsights.Count</strong><span>Directors</span><em>@RepeatDirectorCount with 2+ titles</em></div>
+                                        <div class="home-modal-kpi"><strong class="text-truncate">@(AllDirectorInsights.FirstOrDefault()?.Name ?? "—")</strong><span>Most watched</span><em>@(AllDirectorInsights.FirstOrDefault()?.Count ?? 0) titles</em></div>
+                                        <div class="home-modal-kpi"><strong class="text-truncate">@(bestDirector?.Name ?? "—")</strong><span>Highest rated</span><em>@(bestDirector?.AverageRating?.ToString("0.0") ?? "—") avg · 2+ rated</em></div>
+                                        <div class="home-modal-kpi"><strong>@(WatchedCount > 0 ? FormatPercent(Percentage(AllDirectorInsights.Where(d => d.Count >= 2).Sum(d => d.Count), WatchedCount)) : "—")</strong><span>From repeat directors</span><em>Share of watched titles</em></div>
+                                    </div>
+                                }
+
+                                <div class="home-modal-grid">
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Most watched <small>colour = your avg rating</small></h3>
+                                        <ApexChart TItem="ChartPoint" Options="HorizontalOptions" Height="@((50 + DirectorTopPoints.Count * 26).ToString())">
+                                            <ApexPointSeries TItem="ChartPoint" Items="DirectorTopPoints" Name="Titles" SeriesType="SeriesType.Bar"
+                                                             XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                        </ApexChart>
+                                    </div>
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Highest rated <small>2+ rated titles</small></h3>
+                                        @if (DirectorBestPoints.Any())
+                                        {
+                                            <ApexChart TItem="ChartPoint" Options="HorizontalRatingOptions" Height="@((50 + DirectorBestPoints.Count * 26).ToString())">
+                                                <ApexPointSeries TItem="ChartPoint" Items="DirectorBestPoints" Name="Avg rating" SeriesType="SeriesType.Bar"
+                                                                 XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                            </ApexChart>
+                                        }
+                                        else
+                                        {
+                                            <div class="home-empty">Rate at least two titles by the same director.</div>
+                                        }
+                                    </div>
                                 </div>
-                                <div class="home-modal-table">
-                                    <div class="home-modal-table-row header"><span>Director</span><span>Watched</span><span>Average</span><span>Liked</span></div>
-                                    @foreach (var director in AllDirectorInsights)
-                                    {
-                                        <div class="home-modal-table-row">
-                                            <a class="home-modal-table-name" href="@GetPersonNameUrl(director.Name)">@director.Name</a>
-                                            <span class="home-modal-table-value">@director.Count</span>
-                                            <span class="home-modal-table-value">@(director.AverageRating?.ToString("0.0") ?? "—") <small>(@director.RatedCount)</small></span>
-                                            <span class="home-modal-table-value">@(director.ReactionCount > 0 ? $"{director.LikePercent:0}%" : "—")</span>
-                                        </div>
-                                    }
-                                </div>
+
+                                <h3 class="home-modal-section-title">All directors</h3>
+                                <StatTable TItem="TasteInsight" Rows="AllDirectorInsights" Columns="DirectorColumns" SearchText="d => d.Name" SearchPlaceholder="Filter directors…" />
                                 break;
 
                             case StatsSection.Profile:
                                 <div class="home-modal-kpis">
-                                    <div class="home-modal-kpi"><strong>@DecadeDistribution.Count</strong><span>Release decades</span></div>
-                                    <div class="home-modal-kpi"><strong>@RuntimeDistribution.Count</strong><span>Runtime groups</span></div>
-                                    <div class="home-modal-kpi"><strong>@TitleTypeDistribution.Count</strong><span>Title types</span></div>
-                                    <div class="home-modal-kpi"><strong>@WatchedCount</strong><span>Watched titles</span></div>
+                                    <div class="home-modal-kpi"><strong>@TotalHours.ToString("N0")</strong><span>Hours watched</span><em>≈ @((TotalHours / 24).ToString("0")) days</em></div>
+                                    <div class="home-modal-kpi"><strong>@AverageRuntime.ToString("0")<small> min</small></strong><span>Average runtime</span><em>@RuntimeDistribution.Sum(r => r.Value) titles with runtime</em></div>
+                                    <div class="home-modal-kpi"><strong>@(MedianReleaseYear?.ToString() ?? "—")</strong><span>Median release year</span><em>@DecadeDistribution.Count decades</em></div>
+                                    <div class="home-modal-kpi"><strong>@(OldestTitle?.ParsedYear.ToString() ?? "—")</strong><span>Oldest title</span><em class="text-truncate d-block">@(OldestTitle?.Title ?? "—")</em></div>
                                 </div>
 
-                                <h3 class="home-modal-section-title">Release decades</h3>
-                                <div class="home-profile-grid">
-                                    @{ var maxDecade = DecadeDistribution.Any() ? DecadeDistribution.Max(x => x.Value) : 0; }
-                                    @foreach (var entry in DecadeDistribution)
-                                    {
-                                        <div class="home-profile-row"><span class="home-profile-label">@entry.Key</span><div class="home-progress-track"><div class="home-progress-fill" style="width:@CssPercent(maxDecade > 0 ? entry.Value * 100d / maxDecade : 0);"></div></div><span class="home-profile-count">@entry.Value</span></div>
-                                    }
+                                <div class="home-modal-chart">
+                                    <h3 class="home-modal-section-title">Release decades <small>titles · avg rating</small></h3>
+                                    <ApexChart TItem="ComboPoint" Options="ComboOptions" Height="@("270")">
+                                        <ApexPointSeries TItem="ComboPoint" Items="DecadeCombo" Name="Titles" SeriesType="SeriesType.Bar"
+                                                         XValue="p => p.Label" YValue="p => p.Count" />
+                                        <ApexPointSeries TItem="ComboPoint" Items="DecadeCombo" Name="Avg rating" SeriesType="SeriesType.Line"
+                                                         XValue="p => p.Label" YValue="p => p.Average" />
+                                    </ApexChart>
                                 </div>
 
-                                <h3 class="home-modal-section-title">Runtime</h3>
-                                <div class="home-profile-grid">
-                                    @{ var maxRuntime = RuntimeDistribution.Any() ? RuntimeDistribution.Max(x => x.Value) : 0; }
-                                    @foreach (var entry in RuntimeDistribution)
-                                    {
-                                        <div class="home-profile-row"><span class="home-profile-label">@entry.Key</span><div class="home-progress-track"><div class="home-progress-fill" style="width:@CssPercent(maxRuntime > 0 ? entry.Value * 100d / maxRuntime : 0);background:linear-gradient(90deg,#38bdf8,#0ea5e9);"></div></div><span class="home-profile-count">@entry.Value</span></div>
-                                    }
+                                <div class="home-modal-grid">
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Runtime (minutes) <small>titles · avg rating</small></h3>
+                                        <ApexChart TItem="ComboPoint" Options="ComboOptions" Height="@("270")">
+                                            <ApexPointSeries TItem="ComboPoint" Items="RuntimeCombo" Name="Titles" SeriesType="SeriesType.Bar"
+                                                             XValue="p => p.Label" YValue="p => p.Count" />
+                                            <ApexPointSeries TItem="ComboPoint" Items="RuntimeCombo" Name="Avg rating" SeriesType="SeriesType.Line"
+                                                             XValue="p => p.Label" YValue="p => p.Average" />
+                                        </ApexChart>
+                                    </div>
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Title types</h3>
+                                        <ApexChart TItem="ChartPoint" Options="TypeDonutOptions" Height="@("270")">
+                                            <ApexPointSeries TItem="ChartPoint" Items="TypePoints" Name="Watched" SeriesType="SeriesType.Donut"
+                                                             XValue="p => p.Label" YValue="p => p.Value" />
+                                        </ApexChart>
+                                    </div>
                                 </div>
 
-                                <h3 class="home-modal-section-title">Title types</h3>
-                                <div class="home-profile-grid">
-                                    @{ var maxType = TitleTypeDistribution.Any() ? TitleTypeDistribution.Max(x => x.Value) : 0; }
-                                    @foreach (var entry in TitleTypeDistribution)
-                                    {
-                                        <div class="home-profile-row"><span class="home-profile-label">@entry.Key</span><div class="home-progress-track"><div class="home-progress-fill" style="width:@CssPercent(maxType > 0 ? entry.Value * 100d / maxType : 0);background:linear-gradient(90deg,#a78bfa,#7c3aed);"></div></div><span class="home-profile-count">@entry.Value</span></div>
-                                    }
-                                </div>
+                                <h3 class="home-modal-section-title">Decades</h3>
+                                <StatTable TItem="TasteInsight" Rows="DecadeInsights" Columns="DecadeColumns" DefaultSortColumn="0" />
                                 break;
                         }
                     </div>
@@ -1303,6 +1471,7 @@
 
     protected override void OnInitialized()
     {
+        InitCharts();
         Watchlist.OnStateChanged += HandleStateChanged;
         CalculateStats();
     }
@@ -1310,6 +1479,7 @@
     private void HandleStateChanged()
     {
         CalculateStats();
+        if (_expandedSection.HasValue) CalculateDetails();
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -1317,12 +1487,15 @@
     {
         if (int.TryParse(e.Value?.ToString(), out var year))
         {
-            SelectedYear = year;
-            CalculateActivity(Watchlist.Items.Where(i => i.Status == WatchlistStatus.Watched).ToList());
+            OpenYear(year);
         }
     }
 
-    private void OpenExpandedStats(StatsSection section) => _expandedSection = section;
+    private void OpenExpandedStats(StatsSection section)
+    {
+        CalculateDetails();
+        _expandedSection = section;
+    }
     private void CloseExpandedStats() => _expandedSection = null;
 
     private void HandleModalKeyDown(KeyboardEventArgs e)
@@ -1477,6 +1650,8 @@
             .OrderByDescending(item => item.DateAdded)
             .Take(RecentWatchlistCount)
             .ToList();
+
+        CalculateChartData(watched);
     }
 
     private void CalculateActivity(List<WatchlistItem> watched)
@@ -1496,6 +1671,8 @@
         var ratings = items.Where(item => item.Rating20.HasValue).Select(item => item.Rating20!.Value).ToList();
         var reactions = items.Where(item => item.IsLiked.HasValue).ToList();
         var likePercent = reactions.Count > 0 ? reactions.Count(item => item.IsLiked == true) * 100d / reactions.Count : 0;
+        var withTmdb = items.Where(item => item.Rating20.HasValue && item.VoteAverage is > 0).ToList();
+        var best = items.Where(item => item.Rating20.HasValue).OrderByDescending(item => item.Rating20).FirstOrDefault();
 
         return new TasteInsight(
             name,
@@ -1503,7 +1680,10 @@
             ratings.Count,
             ratings.Count > 0 ? ratings.Average() : null,
             reactions.Count,
-            likePercent);
+            likePercent,
+            withTmdb.Count > 0 ? withTmdb.Average(item => item.Rating20!.Value - item.VoteAverage!.Value * 10) : null,
+            items.Sum(item => item.Runtime ?? 0) / 60d,
+            best?.Title);
     }
 
     private IReadOnlyList<ReactionStatusInsight> ReactionByStatus => new[]
@@ -1584,7 +1764,8 @@
     private sealed record RatingBucket(string Label, string ShortLabel, int Lower, int Upper, int Count);
     private sealed record RatingBand(string Name, string Range, int Count);
     private sealed record NamedMovie(string Name, WatchlistItem Movie);
-    private sealed record TasteInsight(string Name, int Count, int RatedCount, double? AverageRating, int ReactionCount, double LikePercent);
+    private sealed record TasteInsight(string Name, int Count, int RatedCount, double? AverageRating, int ReactionCount, double LikePercent,
+        double? TmdbDelta, double Hours, string? BestTitle);
     private sealed record YearActivityInsight(int Year, int Count, int ActiveMonths, double MonthlyAverage, string BusiestMonth);
     private sealed record ReactionStatusInsight(string Name, int Total, int Liked, int Disliked, int Unmarked);
 

@@ -1,3 +1,4 @@
+using ApexCharts;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using MyPrivateWatchlist;
@@ -16,6 +17,7 @@ builder.Services.AddScoped<SupabaseApi>();
 builder.Services.AddScoped<SupabaseSyncService>();
 builder.Services.AddScoped<SupabaseAutoSyncService>();
 builder.Services.AddScoped<OpenOnLinkService>();
+builder.Services.AddApexCharts();
 var host = builder.Build();
 
 await host.RunAsync();

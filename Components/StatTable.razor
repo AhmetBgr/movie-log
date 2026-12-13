@@ -1,0 +1,168 @@
+@typeparam TItem
+
+@* Sortable stats table with an optional row filter and per-column heat shading
+   (the C# counterpart of deadlock-math-wiki's DataTable). *@
+
+<div class="stat-table">
+    @if (SearchText != null)
+    {
+        <div class="stat-table-tools">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" placeholder="@SearchPlaceholder" aria-label="@SearchPlaceholder"
+                   value="@_filter" @oninput="e => _filter = e.Value?.ToString() ?? string.Empty" />
+            <span class="stat-table-count">@View.Count of @Rows.Count()</span>
+        </div>
+    }
+    <div class="stat-table-scroll">
+        <table>
+            <thead>
+                <tr>
+                    @foreach (var col in Columns)
+                    {
+                        var sorted = ReferenceEquals(col, _sortColumn);
+                        <th class="@(col.Numeric ? "num" : "") @(col.SortKey != null ? "sortable" : "") @(sorted ? "sorted" : "")"
+                            title="@col.Title"
+                            aria-sort="@(sorted ? (_sortDesc ? "descending" : "ascending") : "none")"
+                            @onclick="() => SortBy(col)">
+                            @col.Label
+                            @if (sorted)
+                            {
+                                <i class="bi @(_sortDesc ? "bi-caret-down-fill" : "bi-caret-up-fill")" aria-hidden="true"></i>
+                            }
+                        </th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in View.Take(_shown))
+                {
+                    <tr>
+                        @foreach (var col in Columns)
+                        {
+                            <td class="@(col.Numeric ? "num" : "")" style="@HeatStyle(col, row)">
+                                @if (col.Template != null)
+                                {
+                                    @col.Template(row)
+                                }
+                                else
+                                {
+                                    @(col.Text?.Invoke(row) ?? "")
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+                @if (View.Count == 0)
+                {
+                    <tr><td colspan="@Columns.Count" class="stat-table-empty">No matching rows.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (View.Count > _shown)
+    {
+        <button type="button" class="stat-table-more" @onclick="() => _shown += PageSize">
+            Show @Math.Min(PageSize, View.Count - _shown) more <i class="bi bi-chevron-down" aria-hidden="true"></i>
+        </button>
+    }
+</div>
+
+<style>
+    .stat-table { border: 1px solid #e9edf3; border-radius: 12px; overflow: hidden; background: #fff; }
+    .stat-table-tools { align-items: center; border-bottom: 1px solid #eef2f7; color: #94a3b8; display: flex; gap: 8px; padding: 8px 12px; }
+    .stat-table-tools input { background: transparent; border: 0; color: #0f172a; flex: 1; font-size: 0.84rem; min-width: 0; outline: none; }
+    .stat-table-count { font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
+    .stat-table-scroll { max-height: 420px; overflow: auto; }
+    .stat-table table { border-collapse: separate; border-spacing: 0; font-size: 0.82rem; width: 100%; }
+    .stat-table th {
+        background: #f8fafc; border-bottom: 1px solid #e9edf3; color: #64748b; font-size: 0.66rem; font-weight: 800;
+        letter-spacing: 0.04em; padding: 9px 12px; position: sticky; text-transform: uppercase; top: 0; user-select: none; white-space: nowrap; z-index: 1;
+    }
+    .stat-table th.sortable { cursor: pointer; }
+    .stat-table th.sortable:hover, .stat-table th.sorted { color: #4338ca; }
+    .stat-table th i { font-size: 0.6rem; margin-left: 2px; }
+    .stat-table td { border-bottom: 1px solid #f1f5f9; color: #334155; font-weight: 650; padding: 8px 12px; white-space: nowrap; }
+    .stat-table tbody tr:last-child td { border-bottom: 0; }
+    .stat-table tbody tr:hover td { background-color: #f8fafc; }
+    .stat-table .num { font-variant-numeric: tabular-nums; text-align: right; }
+    .stat-table td:first-child { color: #0f172a; font-weight: 750; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+    .stat-table-empty { color: #94a3b8 !important; padding: 20px !important; text-align: center !important; }
+    .stat-table-more { background: #f8fafc; border: 0; border-top: 1px solid #eef2f7; color: #4f46e5; font-size: 0.78rem; font-weight: 750; padding: 8px; width: 100%; }
+    .stat-table-more:hover { background: #eef2ff; }
+</style>
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<TItem> Rows { get; set; } = Array.Empty<TItem>();
+    [Parameter, EditorRequired] public List<StatColumn<TItem>> Columns { get; set; } = new();
+    /// <summary>Text a row is matched against by the filter box; leave null to hide the filter.</summary>
+    [Parameter] public Func<TItem, string>? SearchText { get; set; }
+    [Parameter] public string SearchPlaceholder { get; set; } = "Filter rows…";
+    /// <summary>Index of the column sorted first (descending).</summary>
+    [Parameter] public int DefaultSortColumn { get; set; } = 1;
+    [Parameter] public int PageSize { get; set; } = 25;
+
+    private StatColumn<TItem>? _sortColumn;
+    private bool _sortDesc = true;
+    private string _filter = string.Empty;
+    private int _shown;
+    private readonly Dictionary<StatColumn<TItem>, (double Min, double Max)> _heatRanges = new();
+
+    protected override void OnParametersSet()
+    {
+        if (_shown == 0) _shown = PageSize;
+        if (_sortColumn == null || !Columns.Contains(_sortColumn))
+        {
+            _sortColumn = Columns.ElementAtOrDefault(DefaultSortColumn) ?? Columns.FirstOrDefault();
+            _sortDesc = _sortColumn?.Numeric ?? true;
+        }
+
+        _heatRanges.Clear();
+        foreach (var col in Columns.Where(c => c.HeatValue != null))
+        {
+            var values = Rows.Select(col.HeatValue!).Where(v => v.HasValue).Select(v => v!.Value).ToList();
+            if (values.Count > 0) _heatRanges[col] = (values.Min(), values.Max());
+        }
+    }
+
+    private List<TItem> View
+    {
+        get
+        {
+            IEnumerable<TItem> rows = Rows;
+            if (SearchText != null && !string.IsNullOrWhiteSpace(_filter))
+                rows = rows.Where(r => SearchText(r).Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            if (_sortColumn?.SortKey is { } key)
+            {
+                // Rows without a value always go last, whichever way the column is sorted.
+                var withValue = rows.Where(r => key(r) != null);
+                var without = rows.Where(r => key(r) == null);
+                withValue = _sortDesc ? withValue.OrderByDescending(key) : withValue.OrderBy(key);
+                rows = withValue.Concat(without);
+            }
+            return rows.ToList();
+        }
+    }
+
+    private void SortBy(StatColumn<TItem> col)
+    {
+        if (col.SortKey == null) return;
+        if (ReferenceEquals(col, _sortColumn)) _sortDesc = !_sortDesc;
+        else
+        {
+            _sortColumn = col;
+            _sortDesc = col.Numeric;
+        }
+    }
+
+    private string? HeatStyle(StatColumn<TItem> col, TItem row)
+    {
+        if (col.HeatValue == null || !_heatRanges.TryGetValue(col, out var range)) return null;
+        var value = col.HeatValue(row);
+        if (!value.HasValue) return null;
+        var t = range.Max > range.Min ? (value.Value - range.Min) / (range.Max - range.Min) : 1;
+        if (col.HeatLowIsBetter) t = 1 - t;
+        var alpha = (0.04 + t * 0.22).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        return $"background-color: rgba(99, 102, 241, {alpha});";
+    }
+}

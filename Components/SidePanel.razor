@@ -633,7 +633,22 @@
         WatchlistSvc.OnStateChanged += HandleStateChanged;
     }
 
-    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+    private object? _lastSelectedItem;
+    private bool _wasOpen;
+
+    private void HandleStateChanged()
+    {
+        // Always open in poster mode: reset when the panel opens or the movie changes.
+        var isOpen = WatchlistSvc.IsSidePanelOpen;
+        var selected = WatchlistSvc.SelectedItem;
+        if ((isOpen && !_wasOpen) || !ReferenceEquals(selected, _lastSelectedItem))
+        {
+            showScreenshots = false;
+        }
+        _wasOpen = isOpen;
+        _lastSelectedItem = selected;
+        InvokeAsync(StateHasChanged);
+    }
 
     public void Dispose()
     {

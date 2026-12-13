@@ -40,6 +40,14 @@ public static class Visuals
         return $"rgb({r}, {g}, {b})";
     }
 
+    /// <summary>Same gradient as <see cref="GetRatingColor"/>, as #rrggbb (chart libraries shade hex colors reliably).</summary>
+    public static string GetRatingHex(double rating)
+    {
+        var rgb = GetRatingColor(rating);
+        var parts = rgb[4..^1].Split(',').Select(p => int.Parse(p.Trim())).ToArray();
+        return $"#{parts[0]:x2}{parts[1]:x2}{parts[2]:x2}";
+    }
+
     private static (int r, int g, int b) HexToRgb(string hex)
     {
         try
